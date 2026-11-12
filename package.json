@@ -1,0 +1,31 @@
+{
+  "name": "hla-hla-lay-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hla Hla Lay (လှလှလေး) — Myanmar Multi-Artist Makeup Marketplace & Business Management Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --prefix apps/web run dev",
+    "build:web": "npm --prefix apps/web run build",
+    "start:web": "npm --prefix apps/web run start",
+    "lint:web": "npm --prefix apps/web run lint",
+    "dev:api": "python backend/api/main.py",
+    "test:api": "pytest backend/api/tests",
+    "dev:mobile": "flutter run --target apps/mobile/lib/main.dart"
+  },
+  "keywords": [
+    "makeup-marketplace",
+    "myanmar",
+    "burmese",
+    "beauty",
+    "nextjs",
+    "fastapi",
+    "flutter",
+    "postgis"
+  ],
+  "author": "Hla Hla Lay Engineering Team",
+  "license": "UNLICENSED"
+}
