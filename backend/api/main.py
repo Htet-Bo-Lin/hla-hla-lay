@@ -9,12 +9,24 @@ backend_dir = Path(__file__).resolve().parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
 from app.api.v1.router import api_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Fail safely at startup if production configuration is missing/invalid
+    settings.validate_production_config()
+    if settings.is_production:
+        from app.db.session import get_engine
+        get_engine()
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -25,7 +37,8 @@ app = FastAPI(
     ),
     openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
     docs_url=f"{settings.API_V1_PREFIX}/docs",
-    redoc_url=f"{settings.API_V1_PREFIX}/redoc"
+    redoc_url=f"{settings.API_V1_PREFIX}/redoc",
+    lifespan=lifespan,
 )
 
 # Configure CORS Middleware

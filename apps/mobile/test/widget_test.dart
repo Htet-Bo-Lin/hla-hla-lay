@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hla_hla_lay_mobile/main.dart';
+// AppConstants is imported for future test expansion (test breadth documentation).
+// ignore: unused_import
 import 'package:hla_hla_lay_mobile/core/constants/app_constants.dart';
 
 void main() {

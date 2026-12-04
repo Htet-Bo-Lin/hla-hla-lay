@@ -110,7 +110,14 @@ def test_booking_lifecycle_request_accept_and_manual_payment():
     2. Artist accepts (ACCEPTED)
     3. Manual payment is recorded (CONFIRMED)
     """
-    # 1. Create booking request
+    # 1. Create booking request (authenticated client)
+    client_user = {"id": "u-client-001", "roles": ["CLIENT"]}
+    artist_user = {
+        "id": "u-artist-001",
+        "roles": ["ARTIST"],
+        "artist_profile_id": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+    }
+
     req = BookingCreateRequest(
         client_name="မမြတ်နိုး (Myat Noe)",
         client_phone="+959450112233",
@@ -122,21 +129,21 @@ def test_booking_lifecycle_request_accept_and_manual_payment():
         venue_address="ကမ္ဘောဇလမ်း၊ ဗဟန်းမြို့နယ်၊ ရန်ကုန်",
         client_notes="မင်္ဂလာမော်ကွန်းတင် လက်မှတ်ရေးထိုးပွဲအတွက် ပြင်ဆင်လိုပါသည်။"
     )
-    booking = create_booking_request(req)
+    booking = create_booking_request(req, current_user=client_user)
     assert booking.status == "REQUESTED"
     assert booking.total_amount_mmk == 450000
     booking_id = booking.id
 
-    # 2. Artist accepts the booking
+    # 2. Assigned artist accepts the booking
     action = BookingActionRequest(
         action="ACCEPT",
         artist_response="ရက်ချိန်းအတည်ပြုပါသည်၊ အချိန်မီ ရောက်ရှိပါမည်။"
     )
-    accepted = respond_to_booking(booking_id, action)
+    accepted = respond_to_booking(booking_id, action, current_user=artist_user)
     assert accepted.status == "ACCEPTED"
     assert "အတည်ပြုပါသည်" in accepted.artist_response
 
-    # 3. Record manual advance deposit (Phase 1 manual payment architecture)
+    # 3. Record manual advance deposit (Phase 1/2 manual payment architecture)
     payment_req = ManualPaymentCreateRequest(
         booking_id=booking_id,
         amount_mmk=150000,
@@ -145,10 +152,10 @@ def test_booking_lifecycle_request_accept_and_manual_payment():
         transaction_ref="KBZ-20261220-445566",
         notes="Advance deposit 150,000 MMK received via KBZPay QR"
     )
-    payment = record_manual_payment(payment_req)
+    payment = record_manual_payment(payment_req, current_user=artist_user)
     assert payment.payment_status == "MANUALLY_RECORDED"
     assert payment.amount_mmk == 150000
 
     # 4. Verify booking transitioned to CONFIRMED
-    updated_booking = get_booking(booking_id)
+    updated_booking = get_booking(booking_id, current_user=client_user)
     assert updated_booking.status == "CONFIRMED"

@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     SUPABASE_ANON_KEY: str = "placeholder_anon_key"
     SUPABASE_SERVICE_ROLE_KEY: str = "placeholder_service_key"
     SUPABASE_JWT_SECRET: str = "development_jwt_secret_min_32_characters_long_for_security"
+    SUPABASE_STORAGE_BUCKET_PORTFOLIO: str = "artist-portfolios"
+    SUPABASE_STORAGE_BUCKET_PRIVATE_CONSENT: str = "private-client-photos"
+    SUPABASE_STORAGE_BUCKET_AVATARS: str = "user-avatars"
 
     # OpenAI API Configuration (Future Phase 2+)
     OPENAI_API_KEY: str = ""
@@ -48,6 +51,31 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="ignore"
     )
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.lower() == "production"
+
+    def validate_production_config(self) -> None:
+        """
+        Fail safely on startup if production configuration is missing or uses
+        development placeholders.
+        """
+        if not self.is_production:
+            return
+
+        errors = []
+        if (
+            not self.SUPABASE_JWT_SECRET
+            or "development_jwt_secret" in self.SUPABASE_JWT_SECRET
+            or "your_supabase_jwt_secret" in self.SUPABASE_JWT_SECRET
+            or len(self.SUPABASE_JWT_SECRET) < 32
+        ):
+            errors.append("SUPABASE_JWT_SECRET must be set to a production secret (>= 32 chars).")
+        if not self.DATABASE_SYNC_URL or "your_secure_password_here" in self.DATABASE_SYNC_URL:
+            errors.append("DATABASE_SYNC_URL must be configured with valid production credentials.")
+        if errors:
+            raise RuntimeError("Invalid production configuration: " + " ".join(errors))
 
 
 settings = Settings()

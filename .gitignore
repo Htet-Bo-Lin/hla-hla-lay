@@ -37,8 +37,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Python virtualenv lib directories only — NOT Flutter's lib/ source directory
+backend/**/lib/
+backend/**/lib64/
 parts/
 sdist/
 var/

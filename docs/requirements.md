@@ -1,7 +1,7 @@
 # Hla Hla Lay (လှလှလေး) — Functional & Technical Requirements Specification
 
-**Document Version:** 1.0.0  
-**Status:** Approved for Implementation (Phase 1)  
+**Document Version:** 2.0.0 (Phase 2 Master Evolution)  
+**Status:** Approved for Implementation (Phase 2)  
 **Primary Region:** Myanmar (မြန်မာနိုင်ငံ)  
 **Primary Language:** Burmese (မြန်မာစာ / Unicode)  
 **Secondary Language:** English  
@@ -12,105 +12,110 @@
 
 ## 1. Product Vision & Mission
 
-**Hla Hla Lay (လှလှလေး)** is Myanmar's first premier multi-artist beauty marketplace and AI-powered business management platform. It transforms how clients discover, evaluate, and book professional makeup artists (သတို့သမီးနှင့် မိတ်ကပ်ပညာရှင်များ), while equipping beauty professionals with an all-in-one digital operating workspace to manage appointments, portfolios, service pricing, and customer inquiries.
+**Hla Hla Lay (လှလှလေး)** connects clients with professional makeup artists (မိတ်ကပ်ပညာရှင်များ) across Myanmar. The platform serves three distinct user roles:
+
+1. **CLIENT:** Discovers verified makeup artists, books appointments, tracks status, securely manages photo publication consent, and leaves verified reviews.
+2. **MAKEUP ARTIST:** Operates a private business workspace, registers their application, manages service packages with MMK pricing, curates portfolios with mandatory client privacy consent, and links social media profiles.
+3. **PLATFORM ADMIN:** Reviews artist registration applications, verifies identity and portfolios, audits consent revocation, governs categories, and manages platform safety.
 
 ---
 
-## 2. Core User Personas & Experiences
+## 2. Artist Registration & Verification Pipeline
 
-### 2.1 The Client (ဧည့်သည် / သုံးစွဲသူ)
-* **Discovery:** Search and filter makeup artists across Myanmar by verified administrative location (Township, Region), service category, budget in MMK, availability, and authentic portfolio galleries.
-* **Appointment Requests:** Submit booking requests with preferred date, time slot, service package, location (studio vs. on-site bridal suite), and special notes.
-* **Status Tracking:** Receive real-time updates when the artist accepts, rejects, or completes the booking.
-* **Reviews & Ratings:** Submit verified reviews and star ratings only after an appointment is marked as completed.
+Artist registration is open to everyone, but **an artist must not appear in public search results until manually approved by an administrator.**
 
-### 2.2 The Makeup Artist (မိတ်ကပ်ပညာရှင်)
-* **Business Workspace:** Private, isolated business portal where each artist manages their professional presence.
-* **Service Menu Management:** Create customizable service packages (e.g., Traditional Myanmar Wedding, Evening Gala Glam, Pre-wedding Photoshoot) with tiered MMK pricing and estimated durations.
-* **Portfolio Showcase:** Upload high-resolution lookbooks tagged by category, skin tone, style, and event type.
-* **Booking State Control:** Strict **"Client requests; artist accepts or rejects"** lifecycle. Artists retain full autonomy over their calendars.
-* **Payment-Ready Record Keeping (Phase 1):** Record manual deposit and payment status (Cash on Day, KBZPay Transfer, WavePay Transfer) with notes, timestamps, and receipt references.
-* **AI Business Assistant (Future Roadmap):** Intelligent Burmese & English conversational assistant to handle client FAQs, booking inquiries, and schedule optimization.
-
-### 2.3 The Platform Admin (ပလက်ဖောင်း စီမံခန့်ခွဲသူ)
-* **Artist Verification:** Review credentials, national verification, portfolio originality, and studio presence before granting verified badges.
-* **Category & Location Governance:** Maintain canonical service categories and official Myanmar administrative boundaries (MIMU standard).
-* **Dispute & Operations Management:** Oversee booking inquiries, audit trails, and system health.
-
----
-
-## 3. Account & Authorization Architecture
-
-### 3.1 Multi-Role Accounts
-* A single user identity (authenticated via phone or email/password) can hold multiple roles simultaneously:
-  * Example: A user can book an artist for a party as a **Client**, while also operating a registered **Artist** studio workspace, and holding **Admin** privileges.
-* Role switching occurs smoothly in the navigation bar without requiring log out or separate credentials.
-
-### 3.2 Strict Artist Data Isolation
-* All artist operational data (`services`, `portfolios`, `availability_slots`, `booking_requests`, `manual_payment_records`, `client_notes`) is strictly partitioned by `artist_id`.
-* The API enforces tenant-level authorization checks:
-  * An artist token can only query and mutate records where `artist_id == current_user.artist_profile.id`.
-  * Clients can only view public profiles and their own booking requests.
-
----
-
-## 4. Booking State Machine
-
-The platform implements a transparent, deterministic state machine:
-
+### 2.1 Application State Machine
 ```
-[Client Submits Request]
-           │
-           ▼
-     STATUS: REQUESTED
-      /             \
-     /               \ (Artist Rejects or Client Cancels)
-    ▼                 ▼
-STATUS: ACCEPTED   STATUS: REJECTED / CANCELLED
-    │
-    ▼
-STATUS: CONFIRMED (Deposit/Payment Recorded Manually)
-    │
-    ▼
-STATUS: IN_PROGRESS
-    │
-    ▼
-STATUS: COMPLETED
-    │
-    ▼
-[Client Can Leave Verified Review]
+[Artist Submits Application]
+              │
+              ▼
+    STATUS: PENDING_REVIEW
+     /         │          \
+    /          │           \
+   ▼           ▼            ▼
+APPROVED   NEEDS_MORE_INFO  REJECTED
+   │           │
+   │           ▼ (Artist updates info)
+   │     PENDING_REVIEW
+   │
+   ▼ (Admin action if violation occurs)
+SUSPENDED
 ```
 
----
-
-## 5. Phase 1 Payment-Ready Architecture
-
-* **Strict Constraint:** Real third-party payment gateway APIs (KBZPay PWA, WavePay API, CBPay) are **deferred** to subsequent phases to ensure compliance, testing, and business merchant account setup.
-* **Phase 1 Implementation:**
-  * Every booking has a dedicated `manual_payment_records` table.
-  * Payment Statuses: `PENDING`, `MANUALLY_RECORDED`, `CONFIRMED`, `WAIVED`, `REFUNDED`.
-  * Manual Payment Methods: `MANUAL_CASH_ON_DAY`, `MANUAL_KBZPAY_TRANSFER`, `MANUAL_WAVEPAY_TRANSFER`, `MANUAL_AYAPAY_TRANSFER`, `MANUAL_CBPAY_TRANSFER`.
-  * Artists or Admins can record transaction reference numbers, screenshots, and payment verification notes.
-
----
-
-## 6. Myanmar Geographic Data Standards
-
-* Locations are strictly aligned with the **Myanmar Information Management Unit (MIMU)** administrative hierarchy:
-  * Country: Myanmar (MMR)
-  * States & Regions (တိုင်းဒေသကြီးနှင့် ပြည်နယ်များ): e.g., Yangon Region (MMR013), Mandalay Region (MMR004), Naypyidaw Union Territory (MMR018), Shan State (MMR014).
-  * Townships (မြို့နယ်များ): e.g., Bahan (MMR013006), Kamayut (MMR013009), Sanchaung (MMR013014), Dagon (MMR013007).
-* Coordinates (latitude/longitude) use WGS 84 (SRID 4326) stored as PostGIS `GEOGRAPHY(Point, 4326)` for precise spatial queries.
+* **Application Information Required:**
+  * Full name & contact details (phone, optional email)
+  * Profile and cover photographs
+  * Verified Region and Township (MIMU standard)
+  * Years of professional experience and biography (Burmese & English)
+  * Makeup service menu and MMK pricing
+  * Social media links (Instagram, Facebook, TikTok, YouTube, Website)
+  * Portfolio photographs
+  * Identity verification documents (NRC / studio registration, stored in private storage)
+* **Administrative Review:**
+  * Admin reviews identity, portfolio authenticity, and business address.
+  * Admin can approve, reject, or request additional information with detailed decision memos.
+  * Every decision is immutable and logged in `audit_logs`.
 
 ---
 
-## 7. Language & Localization Standards
+## 3. Artist Social Media Profile Links
 
-* **Burmese First:**
-  * All public, client, artist, and admin interfaces render Burmese by default.
-  * Typography utilizes **Noto Sans Myanmar** with proper vertical metrics and diacritic spacing.
-  * English is available as an instantaneous toggle.
-* **Currency Formatting:**
-  * Display format: `X,XXX,XXX ကျပ်` (Burmese) or `X,XXX,XXX MMK` (English).
-* **Date & Time Standards:**
-  * Timezone: Fixed to `Asia/Yangon` (UTC+06:30) for appointment slot allocation and notifications.
+* Artists can add, edit, and delete external profile links:
+  * **Instagram**, **Facebook**, **TikTok**, **YouTube**, **Personal Website**, **Other**
+* **Validation & Security:**
+  * Regex validation enforces genuine profile URL formats.
+  * Social links default to `is_verified = FALSE`.
+  * Displayed on public artist profiles once approved.
+  * Simple URL navigation for MVP; social OAuth is deferred.
+
+---
+
+## 4. Unified Artist Portfolio Management
+
+Portfolio management uses a single unified model (`artist_portfolio_photos`):
+* **Standardized 10 Portfolio Categories:**
+  1. Bridal Makeup (သတို့သမီး မိတ်ကပ်)
+  2. Pre-Wedding Makeup (မင်္ဂလာဦးဓာတ်ပုံရိုက် မိတ်ကပ်)
+  3. Engagement Makeup (စေ့စပ်ပွဲ မိတ်ကပ်)
+  4. Party Makeup (ပွဲတက် မိတ်ကပ်)
+  5. Natural Makeup (သဘာဝ မိတ်ကပ်)
+  6. Soft Glam (ဆော့ဖ်ဂလမ် မိတ်ကပ်)
+  7. Traditional Makeup (မြန်မာ့ရိုးရာ မိတ်ကပ်)
+  8. Editorial Makeup (ဖက်ရှင်မဂ္ဂဇင်း မိတ်ကပ်)
+  9. Graduation Makeup (ဘွဲ့နှင်းသဘင် မိတ်ကပ်)
+  10. Other (အခြား မိတ်ကပ်)
+* **Features:** Multiple photo uploads, captions (Burmese & English), service tags, categorization, and before-and-after support readiness.
+
+---
+
+## 5. Mandatory Client Photo Privacy & Consent System
+
+**Core Legal & Privacy Directive:** No identifiable client photograph may be published publicly without explicit client consent.
+
+### 5.1 Privacy Workflow
+1. **Upload & Private Staging:**
+   * When an artist uploads a photograph tagged with a client or booking, it is uploaded to **private storage** with `is_public = FALSE`.
+   * A consent record is generated in `portfolio_photo_consents` with `consent_status = PENDING`.
+2. **Client Identity Guard:**
+   * Only the authenticated depicted client can approve or reject consent. Artists cannot approve consent on behalf of clients.
+3. **Approval:**
+   * When the client grants approval (`APPROVED`), `is_public` is set to `TRUE` and the photo becomes visible on the artist's public profile.
+4. **Rejection:**
+   * If rejected (`REJECTED`), the photograph remains private and invisible to the public.
+5. **Real-Time Revocation / Withdrawal:**
+   * Clients can withdraw consent at any time.
+   * Revocation immediately sets `is_public = FALSE`, removes public CDN access, and records an auditable log entry.
+6. **Auditable Consent Record:**
+   * Tracks `photo_id`, `artist_id`, `client_id`, `consent_status`, `consent_version`, `policy_reference`, `requested_at`, `approved_at`, `revoked_at`, and `revocation_reason`.
+   * Never exposes private booking notes or client phone numbers on public endpoints.
+   * Architected with tokenized magic link readiness (`secure_token`) for external clients without mobile accounts.
+
+---
+
+## 6. Public Artist Profile & Discovery Rules
+
+* **Public Search Visibility Guarantee:**
+  * Only artists with `status == APPROVED` and `is_active == TRUE` are returned in public searches and location filters.
+  * Artists with status `DRAFT`, `PENDING_REVIEW`, `NEEDS_MORE_INFORMATION`, `REJECTED`, or `SUSPENDED` are strictly excluded from public directory queries.
+* **Public Portfolio Guarantee:**
+  * Only photographs with `is_client_photo == FALSE` OR `is_public == TRUE` (consent approved) are rendered on public artist profiles.

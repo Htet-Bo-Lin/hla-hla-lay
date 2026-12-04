@@ -1,6 +1,7 @@
 """
-SQLAlchemy 2.0 ORM Models for Hla Hla Lay (လှလှလေး)
-Defines entity mappings with strict typing and tenant isolation.
+SQLAlchemy 2.0 ORM Models for Hla Hla Lay (လှလှလေး) — Phase 2 Architecture
+Single unified portfolio system, multi-role security, artist application review pipeline,
+artist social profiles, and client photo privacy consent engine.
 """
 import uuid
 from datetime import date, time, datetime
@@ -46,11 +47,13 @@ class User(Base, TimestampMixin):
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     preferred_locale: Mapped[str] = mapped_column(String(5), default="my", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Relationships
     roles: Mapped[List["UserRole"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     artist_profile: Mapped[Optional["ArtistProfile"]] = relationship(back_populates="user", uselist=False)
     client_bookings: Mapped[List["BookingRequest"]] = relationship(back_populates="client")
+    photo_consents: Mapped[List["PortfolioPhotoConsent"]] = relationship(back_populates="client")
 
 
 class UserRole(Base):
@@ -76,6 +79,12 @@ class UserRole(Base):
 
 class ArtistProfile(Base, TimestampMixin):
     __tablename__ = "artist_profiles"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DRAFT', 'PENDING_REVIEW', 'NEEDS_MORE_INFORMATION', 'APPROVED', 'REJECTED', 'SUSPENDED')",
+            name="chk_artist_status"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -85,6 +94,7 @@ class ArtistProfile(Base, TimestampMixin):
     )
     business_name: Mapped[str] = mapped_column(String(150), nullable=False)
     slug: Mapped[str] = mapped_column(String(150), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(25), default="PENDING_REVIEW", nullable=False)
     bio_my: Mapped[str] = mapped_column(Text, nullable=False)
     bio_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     experience_years: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -92,6 +102,7 @@ class ArtistProfile(Base, TimestampMixin):
         String(15), ForeignKey("locations_myanmar.pcode"), nullable=False
     )
     studio_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cover_photo_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     travels_to_client: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -101,10 +112,70 @@ class ArtistProfile(Base, TimestampMixin):
     # Relationships
     user: Mapped["User"] = relationship(back_populates="artist_profile")
     location: Mapped["LocationMyanmar"] = relationship(back_populates="artists")
+    applications: Mapped[List["ArtistApplication"]] = relationship(back_populates="artist", cascade="all, delete-orphan")
+    social_links: Mapped[List["ArtistSocialLink"]] = relationship(back_populates="artist", cascade="all, delete-orphan")
     services: Mapped[List["Service"]] = relationship(back_populates="artist", cascade="all, delete-orphan")
-    portfolios: Mapped[List["PortfolioMedia"]] = relationship(back_populates="artist", cascade="all, delete-orphan")
+    portfolio_photos: Mapped[List["ArtistPortfolioPhoto"]] = relationship(back_populates="artist", cascade="all, delete-orphan")
     bookings: Mapped[List["BookingRequest"]] = relationship(back_populates="artist")
     reviews: Mapped[List["Review"]] = relationship(back_populates="artist")
+
+
+class ArtistApplication(Base):
+    __tablename__ = "artist_applications"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DRAFT', 'PENDING_REVIEW', 'NEEDS_MORE_INFORMATION', 'APPROVED', 'REJECTED', 'SUSPENDED')",
+            name="chk_application_status"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    artist_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artist_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(25), default="PENDING_REVIEW", nullable=False)
+    nrc_or_id_document_url: Mapped[str] = mapped_column(Text, nullable=False)
+    submitted_experience_years: Mapped[int] = mapped_column(Integer, nullable=False)
+    portfolio_sample_urls: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    admin_reviewer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    admin_decision_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=get_utc_now, nullable=False)
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Relationships
+    artist: Mapped["ArtistProfile"] = relationship(back_populates="applications")
+
+
+class ArtistSocialLink(Base):
+    __tablename__ = "artist_social_links"
+    __table_args__ = (
+        CheckConstraint(
+            "platform IN ('INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'YOUTUBE', 'WEBSITE', 'OTHER')",
+            name="chk_social_platform"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    artist_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artist_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    platform: Mapped[str] = mapped_column(String(20), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    display_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False) # Must default to False
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    # Relationships
+    artist: Mapped["ArtistProfile"] = relationship(back_populates="social_links")
 
 
 class ServiceCategory(Base):
@@ -120,6 +191,20 @@ class ServiceCategory(Base):
 
     # Relationships
     services: Mapped[List["Service"]] = relationship(back_populates="category")
+
+
+class PortfolioCategory(Base):
+    __tablename__ = "portfolio_categories"
+
+    id: Mapped[str] = mapped_column(String(50), primary_key=True)
+    name_my: Mapped[str] = mapped_column(String(100), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(100), nullable=False)
+    description_my: Mapped[str] = mapped_column(Text, nullable=False)
+    description_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    # Relationships
+    photos: Mapped[List["ArtistPortfolioPhoto"]] = relationship(back_populates="category")
 
 
 class Service(Base, TimestampMixin):
@@ -148,8 +233,12 @@ class Service(Base, TimestampMixin):
     category: Mapped["ServiceCategory"] = relationship(back_populates="services")
 
 
-class PortfolioMedia(Base):
-    __tablename__ = "portfolio_media"
+class ArtistPortfolioPhoto(Base):
+    """
+    Single unified portfolio model managing photographs, privacy, and consent state.
+    Replaces and unifies legacy portfolio_media.
+    """
+    __tablename__ = "artist_portfolio_photos"
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -157,19 +246,92 @@ class PortfolioMedia(Base):
     artist_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("artist_profiles.id", ondelete="CASCADE"), nullable=False
     )
-    category_id: Mapped[Optional[str]] = mapped_column(
-        String(50), ForeignKey("service_categories.id"), nullable=True
+    category_id: Mapped[str] = mapped_column(
+        String(50), ForeignKey("portfolio_categories.id"), nullable=False
     )
     media_url: Mapped[str] = mapped_column(Text, nullable=False)
     thumbnail_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     caption_my: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     caption_en: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    service_tags: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_client_photo: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    client_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    booking_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("booking_requests.id"), nullable=True
+    )
+    is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=get_utc_now, nullable=False)
 
     # Relationships
-    artist: Mapped["ArtistProfile"] = relationship(back_populates="portfolios")
+    artist: Mapped["ArtistProfile"] = relationship(back_populates="portfolio_photos")
+    category: Mapped["PortfolioCategory"] = relationship(back_populates="photos")
+    consent: Mapped[Optional["PortfolioPhotoConsent"]] = relationship(
+        back_populates="photo", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class PortfolioPhotoConsent(Base):
+    """
+    Mandatory privacy record enforcing that no identifiable client photograph
+    is published without explicit client consent.
+    """
+    __tablename__ = "portfolio_photo_consents"
+    __table_args__ = (
+        CheckConstraint(
+            "consent_status IN ('PENDING', 'APPROVED', 'REJECTED', 'REVOKED')",
+            name="chk_consent_status"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    photo_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artist_portfolio_photos.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    artist_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artist_profiles.id"), nullable=False
+    )
+    client_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    booking_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("booking_requests.id"), nullable=True
+    )
+    consent_status: Mapped[str] = mapped_column(String(25), default="PENDING", nullable=False)
+    consent_version: Mapped[str] = mapped_column(String(20), default="v1.0-2026", nullable=False)
+    policy_reference: Mapped[str] = mapped_column(
+        Text, default="Myanmar Beauty & Client Image Privacy Policy 2026", nullable=False
+    )
+    secure_token: Mapped[Optional[str]] = mapped_column(String(64), unique=True, nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=get_utc_now, nullable=False)
+    responded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    revocation_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Relationships
+    photo: Mapped["ArtistPortfolioPhoto"] = relationship(back_populates="consent")
+    client: Mapped["User"] = relationship(back_populates="photo_consents")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=get_utc_now, nullable=False)
 
 
 class BookingRequest(Base, TimestampMixin):
